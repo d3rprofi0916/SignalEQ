@@ -1,0 +1,15 @@
+/build/
+/tests/build/
+*.log
+*.speq
+*.exe
+*.dll
+*.pdb
+*.obj
+*.res
+*.o
+*.zip
+*.ppm
+__pycache__/
+.DS_Store
+Thumbs.db

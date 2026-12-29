@@ -1,0 +1,30 @@
+#include "version.h"
+LANGUAGE 9, 1
+1 ICON "SignalEQ.ico"
+101 RCDATA "../build/NOTICE"
+1 VERSIONINFO
+FILEVERSION SIGNALEQ_VERSION_NUM
+PRODUCTVERSION SIGNALEQ_VERSION_NUM
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0
+FILEOS 0x40004L
+FILETYPE 1
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "SignalEQ"
+            VALUE "FileVersion", SIGNALEQ_VERSION
+            VALUE "InternalName", "SignalEQ"
+            VALUE "OriginalFilename", "SignalEQ.exe"
+            VALUE "ProductName", "SignalEQ"
+            VALUE "ProductVersion", SIGNALEQ_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
