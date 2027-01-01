@@ -15,7 +15,7 @@ setup = root / 'build/SignalEQ-Setup-x64.exe'
 app = (root / 'SignalEQ.exe').read_bytes()
 version_header = (root / 'src/version.h').read_text()
 version = '.'.join(re.search(rf'#define SIGNALEQ_{part} (\d+)', version_header)[1]
-                   for part in ('MAJOR', 'MINOR'))
+                   for part in ('MAJOR', 'MINOR', 'PATCH'))
 uninstall_key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\SignalEQ'
 run_key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
 

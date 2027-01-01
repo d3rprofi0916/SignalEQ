@@ -8,7 +8,7 @@ SignalEQ is a parametric equalizer for Windows 11 x64. Shape the sound of one ap
 
 ## [Download SignalEQ](https://github.com/d3rprofi0916/SignalEQ/releases)
 
-Close SignalEQ from the tray first. Run `SignalEQ-v1.0-Setup-x64.exe` to install for the current user, or extract `SignalEQ-v1.0-Portable-x64.zip` and launch `SignalEQ.exe`. Both builds are unsigned, share your existing profiles and include third-party notices under **Settings → Licenses**.
+Close SignalEQ from the tray first. Run `SignalEQ-v1.0.1-Setup-x64.exe` to install for the current user, or extract `SignalEQ-v1.0.1-Portable-x64.zip` and launch `SignalEQ.exe`. Both builds are unsigned, share your existing profiles and include third-party notices under **Settings → Licenses**.
 
 On the **Shortcuts** page, select **Start menu**, **Desktop**, both or neither. Only the Start menu is selected by default. Updates preselect the shortcuts that still exist.
 
@@ -43,7 +43,7 @@ bash build.sh
 bash tests/run.sh
 ```
 
-To build both packages and SHA-256 checksums in `build/v1.0/`, run `bash package.sh` with Python 3 and NSIS 3.11 or later with amd64 Unicode support. To test setup in a disposable 64-bit Wine prefix, run `xvfb-run -a python3 tests/installer.py`.
+To build both packages and SHA-256 checksums in `build/v1.0.1/`, run `bash package.sh` with Python 3 and NSIS 3.11 or later with amd64 Unicode support. To test setup in a disposable 64-bit Wine prefix, run `xvfb-run -a python3 tests/installer.py`.
 
 The tests simulate audio devices. Verify routing and playback on Windows with your own hardware. Third-party license notices are in [licenses](licenses).
 

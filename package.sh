@@ -22,13 +22,13 @@ with ZipFile(target) as archive:
     assert archive.namelist() == ['SignalEQ/SignalEQ.exe']
     assert archive.read('SignalEQ/SignalEQ.exe') == exe
 header = Path('src/version.h').read_text()
-major, minor = [int(re.search(rf'#define SIGNALEQ_{part} (\d+)', header)[1])
-                for part in ('MAJOR', 'MINOR')]
-version = f'{major}.{minor}'
+major, minor, patch = [int(re.search(rf'#define SIGNALEQ_{part} (\d+)', header)[1])
+                       for part in ('MAJOR', 'MINOR', 'PATCH')]
+version = f'{major}.{minor}.{patch}'
 setup = Path('build/SignalEQ-Setup-x64.exe')
 # Check the Windows VS_FIXEDFILEINFO signature and both numeric versions.
 # The structure revision at offset 4 differs between NSIS and the app.
-fixed = struct.pack('<4I', major << 16 | minor, 0, major << 16 | minor, 0)
+fixed = struct.pack('<4I', *[major << 16 | minor, patch << 16] * 2)
 for binary in (exe, setup.read_bytes()):
     offset = binary.index(struct.pack('<I', 0xFEEF04BD)) + 8
     assert binary[offset:offset+16] == fixed
