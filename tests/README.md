@@ -7,6 +7,7 @@ Run these commands from the repository root. Tests use synthetic audio and simul
 | Command | Coverage |
 | --- | --- |
 | `bash tests/run.sh` | Profiles, filters, device selection, session isolation, startup logic, data migration, logs, rendering and UI interactions |
+| `tests/attenuation.cpp` | Lowering and restoring session levels with simulated Windows sessions. Build it with Zig for `x86_64-windows-gnu` and run it on Windows or Wine |
 | `SKIP_GUI=1 SANITIZE=1 bash tests/run.sh` | Non-UI tests with AddressSanitizer and UndefinedBehaviorSanitizer |
 | `bash tests/sanitize_threads.sh` | Concurrent data transfer with ThreadSanitizer |
 | `bash tests/check.sh 3601` | Clock drift, an accelerated hour of audio and a real-time simulation at 192 kHz |
@@ -23,6 +24,7 @@ Use a smaller argument such as `60` for a shorter real-time run. Run timing test
 6. **Isolation.** Play a second app and toggle Mute or a strong EQ filter. Only the selected app should change. Verify all Windows default roles and other app outputs. An unrelated session on an already assigned source output must neither stop the selected app nor authorize capture on its own. Changing the selected app's output externally must stop the EQ signal.
 7. **Playback.** Pause, resume, skip tracks, restart the player and switch to another app after pausing the first. Restore earlier app assignments in the Windows volume mixer as needed.
 8. **Formats.** At 192,000 Hz, verify stereo Float32 input and 12,288 kbit/s PCM. Select a different output rate and check both displays. Live measurements should disappear when input stops.
+9. **Screen sharing.** Share the entire screen with audio. A viewer should hear only the processed sound, including after pausing, skipping tracks and restarting the player. Change the source app's slider in the volume mixer and check that the loudness follows. Exit SignalEQ and check that the source app plays at its normal level on its output. End SignalEQ in Task Manager, start it again and repeat the check.
 
 ## Installer and updates
 

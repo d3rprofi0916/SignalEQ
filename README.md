@@ -24,6 +24,8 @@ You need **two separate audio outputs**. The first carries the original audio an
 2. Set **Source output** to an unused, active output such as an unconnected digital port. It must not be a Windows default device or mirrored to another device.
 3. Choose your **Playback output** and click **Apply**. Use **Mute** to check that the original audio is inaudible.
 
+While running, SignalEQ lowers the source app by about 60 dB on the source output and restores the level in its own capture without changing the samples. Sharing your entire screen in apps such as Discord then transmits only the processed sound. Sharing only the source app's window is nearly silent. SignalEQ restores the level when it stops. After a forced shutdown, start SignalEQ, play audio and choose **Exit** from the tray.
+
 If the player is missing, play audio and check devices again. If it stays on the wrong output, restart the player. Protected content can produce silence. Keep the volume low.
 
 Windows remembers the selected app's output after SignalEQ exits. To restore direct playback, set that app's output to **Default** in the Windows volume mixer.

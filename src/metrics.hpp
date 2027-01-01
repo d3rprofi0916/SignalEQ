@@ -99,6 +99,7 @@ struct Metrics {
     Counter rawMax{0},readyMax{0},padMin{UINT64_MAX},padMax{0};
     Counter started{0},lastLoud{0},standbys{0},rejoins{0},recoveryLast{0},recoveryMax{0},recovering{0};
     Counter held{0},droppedUnverified{0},capMmc{0},dspMmc{0},renderMmc{0};
+    Counter sourceRaised{0},sourceTrips{0},sourceFine{0};
     std::atomic<int> ppm{0};
     void recovered(uint64_t from,uint64_t until){
         auto duration=until-from;recoveryLast=duration;
@@ -126,6 +127,7 @@ struct Metrics {
             {renderDry,inputDry,partial,zero,overflows,standbys});
         log.note("Recovery","Local Last_us Maximum_us Pending",
             {rejoins,recoveryLast,recoveryMax,recovering});
+        log.note("Source level","Lowered_and_raised Unconfirmed Finer_than_24_bit",{sourceRaised,sourceTrips,sourceFine});
         auto written=lastOutput.load();
         log.note("Source","Packet_gap_us Since_output_us",{noPackets,written?usecs()-written:0});
         log.note("Max_Gap_us","Capture DSP Render Check",
