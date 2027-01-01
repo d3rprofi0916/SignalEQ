@@ -15,9 +15,10 @@ AllowSkipFiles off
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !searchparse /file "../src/version.h" "#define SIGNALEQ_MAJOR " Major
 !searchparse /file "../src/version.h" "#define SIGNALEQ_MINOR " Minor
-!define AppVersion "${Major}.${Minor}"
-VIProductVersion "${AppVersion}.0.0"
-VIFileVersion "${AppVersion}.0.0"
+!searchparse /file "../src/version.h" "#define SIGNALEQ_PATCH " Patch
+!define AppVersion "${Major}.${Minor}.${Patch}"
+VIProductVersion "${AppVersion}.0"
+VIFileVersion "${AppVersion}.0"
 VIAddVersionKey /LANG=1033 "ProductName" "SignalEQ"
 VIAddVersionKey /LANG=1033 "FileDescription" "SignalEQ Setup"
 VIAddVersionKey /LANG=1033 "FileVersion" "${AppVersion}"

@@ -1,11 +1,9 @@
 #pragma once
-#include "devices.hpp"
+#include "attenuation.hpp"
 #include "gate.hpp"
 #include "metrics.hpp"
 #include <avrt.h>
 namespace eq {
-using Controls=std::vector<ComPtr<IAudioSessionControl>>;
-
 // Registration, unregistration and enumerations belong to the supervisor.
 // Windows callbacks only invalidate a permission and/or signal an event.
 class Listener final : public IAudioSessionEvents,public IMMNotificationClient,public IAudioSessionNotification {
@@ -38,7 +36,11 @@ public:
     HRESULT STDMETHODCALLTYPE OnDisplayNameChanged(LPCWSTR,LPCGUID)override{return S_OK;}
     HRESULT STDMETHODCALLTYPE OnIconPathChanged(LPCWSTR,LPCGUID)override{return S_OK;}
     HRESULT STDMETHODCALLTYPE OnSimpleVolumeChanged(float,BOOL,LPCGUID)override{return S_OK;}
-    HRESULT STDMETHODCALLTYPE OnChannelVolumeChanged(DWORD,float[],DWORD,LPCGUID)override{return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnChannelVolumeChanged(DWORD,float[],DWORD,LPCGUID context)override{
+        // Check the lowered source level at once if something else changed it.
+        if(!context || !IsEqualGUID(*context,levelContext))SetEvent(signal);
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE OnGroupingParamChanged(LPCGUID,LPCGUID)override{return S_OK;}
     HRESULT STDMETHODCALLTYPE OnStateChanged(AudioSessionState)override{change();return S_OK;}
     HRESULT STDMETHODCALLTYPE OnSessionDisconnected(AudioSessionDisconnectReason)override{change();return S_OK;}

@@ -89,12 +89,12 @@ struct Plan {
 };
 struct Observed : SessionRoute {
     std::set<std::wstring> sessions;
-    Controls controls;
+    Controls controls,idle;
 };
 struct SessionMoved : std::runtime_error {
     SessionMoved():std::runtime_error("Sitzungsliste während der Prüfung geändert"){}
 };
-template<class Visit>void sessionsOn(IMMDevice* device,Visit visit){
+template<class Visit,class Idle>void sessionsOn(IMMDevice* device,Visit visit,Idle idle){
     auto manager=activate<IAudioSessionManager2>(device);
     ComPtr<IAudioSessionEnumerator> items;
     check(manager->GetSessionEnumerator(items.GetAddressOf()),"Sitzungen lesen");
@@ -107,6 +107,7 @@ template<class Visit>void sessionsOn(IMMDevice* device,Visit visit){
         check(item,"Sitzung");
         AudioSessionState state{};
         check(base->GetState(&state),"Sitzungszustand");
+        if(state==AudioSessionStateInactive)idle(base);
         if(state!=AudioSessionStateActive)continue;
         ComPtr<IAudioSessionControl2> control;
         check(base.As(&control),"Sitzungstyp");
@@ -131,7 +132,7 @@ inline void catalog(std::vector<Option>& devices,std::vector<Option>& apps){
             Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,id));
             auto app=identity(process);
             if(!app.empty() && !lookup(apps,app))apps.push_back({app,appName(app)});
-        });
+        },[](auto&){});
     });
     for(auto list:{&devices,&apps}){
         std::map<std::string,int> counts;
@@ -148,9 +149,17 @@ inline void inspect(IMMDevice* device,const Tree& tree,bool source,Observed& out
         std::unique_ptr<wchar_t,FreeCom> mem(name);
         require(name && *name,"Leere Sitzungskennung");
         out.sessions.insert(name);out.controls.emplace_back(control);
+    },[&](auto& session){
+        // Only used to lower the level before a new session starts playing.
+        // An idle session never counts as evidence for the route.
+        ComPtr<IAudioSessionControl2> control;
+        DWORD id=0;
+        if(!source || FAILED(session.As(&control)) || control->GetProcessId(&id)!=S_OK)return;
+        auto process=tree.find(id);
+        if(process!=tree.end() && process->second.selected)out.idle.emplace_back(session);
     });
 }
-inline Plan detect(Shared& shared,Phase& state,std::string& message,Controls& keep,const Plan* prior,Routing& routing){
+inline Plan detect(Shared& shared,Phase& state,std::string& message,Controls& keep,Controls& idle,const Plan* prior,Routing& routing){
     auto selected=shared.selection();
     bool seen=false;
     auto tree=snapshot(seen,selected.app);
@@ -206,7 +215,7 @@ inline Plan detect(Shared& shared,Phase& state,std::string& message,Controls& ke
     }
     routing.claim(plan.root,tree.at(plan.root).born);
     plan.created=tree.at(plan.root).born; plan.sessions=audio.sessions;
-    keep=std::move(audio.controls);
+    keep=std::move(audio.controls);idle=std::move(audio.idle);
     return plan;
 }
 
@@ -225,11 +234,44 @@ class Playback {
     std::array<std::string,3> errors;
     RouteGrace grace;
     std::set<std::wstring> monitored;
+    Attenuation source;
+    std::atomic<bool> lowered{false};
+    bool lowering=true;
+    unsigned lowerErrors=0;
+    uint64_t tripWindow=0,tripBase=0;
     uint64_t reported=0,oldDry=0,oldEmpty=0,oldResume=0,oldFlags=0;
     bool announced=false,wasPaused=false;
     bool allowed()const noexcept{
         return !quit && !shared.stop && shared.armed && !shared.suspended &&
             permission.valid(usecs()) && WaitForSingleObject(process,0)==WAIT_TIMEOUT;
+    }
+    // A failure leaves the source unchanged and the signal path as in 1.0.
+    void keepOriginal(const char* reason){
+        lowered=false;lowering=false;
+        source.restore();
+        journal.note("Source level unchanged, screen sharing may include the original");
+        journal.note(reason);
+    }
+    void lowerSource(const Controls& active,const Controls& idle){
+        if(!lowering)return;
+        const auto now=usecs(),trips=metrics.sourceTrips.load();
+        if(now-tripWindow>10000000){tripWindow=now;tripBase=trips;}
+        if(trips-tripBase>=5)return keepOriginal("Source level not confirmed by capture");
+        // Idle sessions are optional. They are checked again once they play.
+        for(auto& session:idle)try{source.lower({session});}catch(const std::exception&){}
+        try{
+            const bool changed=source.lower(active);
+            // Playing audio was still at its original level. Raise the capture
+            // again only after another complete check.
+            if(changed && metrics.started){lowered=false;SetEvent(watch.listener->signal);}
+            else if(source.size())lowered=true;
+        }catch(const std::exception& e){
+            // A session may close during the check. The capture thread still
+            // rejects audio at its original level until the next attempt.
+            if(++lowerErrors>=3)keepOriginal(e.what());
+            return;
+        }
+        lowerErrors=0;
     }
     void guard()const{if(!allowed())throw EndStream{};}
     void halt()noexcept{
@@ -244,6 +286,7 @@ class Playback {
         Device digital(plan.choice.input.c_str());
         require(digital.rate==pipe.rate,"Eingangsformat gewechselt");
         Staging pending(pipe.rate);
+        Makeup makeup(pipe.rate);
         guard();
         Input input(digital,plan.root);
         AudioSchedule task(metrics.capMmc);
@@ -263,6 +306,11 @@ class Playback {
             if(active)pending.release(pipe,now);
             input.drain([&](const void* block,unsigned n){
                 guard();
+                block=makeup.apply(block,n,lowered);
+                if(makeup.trips!=metrics.sourceTrips){
+                    metrics.sourceTrips=makeup.trips;
+                    SetEvent(watch.listener->signal);
+                }
                 if(permission.active()){
                     pending.release(pipe,now);
                     if(pipe.raw.space()<n){++metrics.overflows;throw std::runtime_error("Eingang überfüllt");}
@@ -276,6 +324,7 @@ class Playback {
                 // repeat a previous packet or assume a missing packet was valid.
                 input.glitches=input.faultFlags=0;
             }
+            metrics.sourceRaised=makeup.active();metrics.sourceFine=makeup.fine;
             metrics.held=pending.size();metrics.droppedUnverified=pending.dropped;
             if(pipe.raw.written()!=count)SetEvent(rawReady);
             // A valid but temporarily quiet session can stop sending packets
@@ -334,7 +383,7 @@ class Playback {
         halt();
     }
 public:
-    Playback(Shared& data,const Plan& expected,const Controls& owners)
+    Playback(Shared& data,const Plan& expected,const Controls& owners,const Controls& idle)
         :shared(data),plan(expected),watch(plan.choice),permission(watch.listener->permission),
          process(OpenProcess(SYNCHRONIZE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,plan.root)),pipe(plan.inHz){
         require(process.value && birth(process)==plan.created && matches(process,plan.app),"Quellprozess gewechselt");
@@ -353,6 +402,7 @@ public:
             shared.status.output=plan.outputName;
             shared.status.rate=plan.inHz;shared.status.outHz=plan.outHz;
         }
+        lowerSource(owners,idle);
         permission.confirm(version,true,usecs());
         try{
             threads[0]=std::thread(&Playback::run,this,0,&Playback::capture);
@@ -373,7 +423,7 @@ public:
     void wait(){
         if(!quit)WaitForSingleObject(watch.listener->signal,park?200:permission.active()?160:85);
     }
-    void refresh(const Plan& next,const Controls& sessions,uint64_t version,uint64_t begin){
+    void refresh(const Plan& next,const Controls& sessions,const Controls& idle,uint64_t version,uint64_t begin){
         auto t=usecs();
         metrics.checks.tick(begin,park?200000:permission.active()?160000:85000);
         const bool active=!sessions.empty();
@@ -382,6 +432,7 @@ public:
             monitored=next.sessions;
             journal.note("New app session in verified process tree");
         }
+        lowerSource(sessions,idle);
         permission.confirm(version,active,t);
         bool paused=!permission.active() || metrics.noPackets.load()!=0;
         park=!grace.hold(true,!paused,t/1000);
@@ -420,7 +471,7 @@ public:
             oldResume=metrics.rejoins;oldFlags=metrics.flagged;
         }
     }
-    ~Playback(){join();}
+    ~Playback(){join();source.restore();}
 };
 
 inline void audioLoop(Shared& shared){
@@ -435,8 +486,12 @@ inline void audioLoop(Shared& shared){
             auto message=pipeline->finish();
             pipeline->report(true,failedAt);
             if(!message.empty() && !failedAt)failedAt=pipeline->failureTime();
-            pipeline.reset();return message;
+            pipeline.reset();
+            // Windows may have moved the lowered session to another output.
+            restoreLeftovers();
+            return message;
         };
+        restoreLeftovers();
         while(!shared.stop){
             if(shared.retry.exchange(false)){
                 close();failures=0;nextRetry=failedAt=0;routing={};
@@ -445,12 +500,12 @@ inline void audioLoop(Shared& shared){
             try{
                 Phase phase=Phase::disarmed;
                 std::string message="Quell-App und Ausgänge in den Einstellungen wählen";
-                Controls sessions;
+                Controls sessions,idle;
                 Plan plan;
                 auto begin=usecs();
                 auto version=pipeline?pipeline->ticket():0;
                 if(shared.armed && !shared.suspended){
-                    auto scan=[&]{return detect(shared,phase,message,sessions,pipeline?&pipeline->current():nullptr,routing);};
+                    auto scan=[&]{return detect(shared,phase,message,sessions,idle,pipeline?&pipeline->current():nullptr,routing);};
                     try{plan=scan();}
                     catch(const SessionMoved&){
                         // A track may end between GetCount and GetSession.
@@ -477,13 +532,14 @@ inline void audioLoop(Shared& shared){
                 if(!plan.root){
                     failures=0;nextRetry=failedAt=0;
                     shared.publish(phase,message);
+                    if(phase==Phase::route)restoreLeftovers();
                     if(phase==Phase::paused)delay=180;
                 }else if(pipeline){
-                    pipeline->refresh(plan,sessions,version,begin);
+                    pipeline->refresh(plan,sessions,idle,version,begin);
                     pipeline->report(false,failedAt);
                 }else if(failures<3 && usecs()>=nextRetry && !sessions.empty()){
                     shared.publish(Phase::starting,"Eingangssignal wird geprüft");
-                    pipeline=std::make_unique<Playback>(shared,plan,sessions);
+                    pipeline=std::make_unique<Playback>(shared,plan,sessions,idle);
                     if(failedAt)journal.note("Restart","Count",{++restarts});
                 }else if(failures<3)delay=100;
             }catch(const std::exception& e){
